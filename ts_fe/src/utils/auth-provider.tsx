@@ -22,7 +22,7 @@ const AuthProvider = ({ children }: AuthProviderProps) => {
 					dispatch(login(userinfo));
 				})
 				.catch((err) => {
-					if (err.response.data.message === "User not found") {
+					if (err?.response?.data?.message === "User not found") {
 						userinfo.registered = false;
 						dispatch(login(SerializeUser(userinfo)));
 					}

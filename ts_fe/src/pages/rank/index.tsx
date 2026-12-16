@@ -14,13 +14,17 @@ import useElementHeight from "@/hooks/useElementHeight";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import { useRouter } from "next/router";
 import { getRanks } from "@/lib/rank";
+import { useSelector } from "react-redux";
+import { RootState } from "@/store";
 
 const RankPage = () => {
 	const { scrollRef, scrollPosition } = useScroll(0);
 	const [scrolled, Setscrolled] = useState(false);
 	const [progress, Setprogress] = useState(0);
 	const [Loading, SetLoading] = useState(true);
-	const [Rank, SetRank] = useState([]);
+	const [Rank, SetRank] = useState<any[]>([]);
+	const [Keyword, SetKeyword] = useState("");
+	const siteTitle = useSelector((state: RootState) => state.siteinfo.siteTitle);
 	const element_height_ref = useElementHeight();
 	const router = useRouter();
 
@@ -38,15 +42,18 @@ const RankPage = () => {
 	}, [scrollPosition]);
 
 	useEffect(() => {
-		getRanks().then((res) => {
-			if (!res.data.ranks) {
-				SetRank([]);
-			} else {
-				SetRank(res.data.ranks);
-			}
-		});
-		SetLoading(false);
+		const load = () =>
+			getRanks()
+				.then((res) => SetRank(res.data?.ranks ?? []))
+				.catch(() => {})
+				.finally(() => SetLoading(false));
+		load();
+		// 50분 동안 순위가 계속 바뀌므로 10초마다 새로 받는다
+		const t = setInterval(load, 10000);
+		return () => clearInterval(t);
 	}, []);
+
+	const shown = Rank.filter((r) => (r.name || "").includes(Keyword.trim()));
 
 	return (
 		<>
@@ -62,7 +69,7 @@ const RankPage = () => {
 						fontWeight={900}
 						color={"rgb(230, 230, 230)"}
 					>
-						GBL2025
+						{siteTitle}
 					</Typography>
 					<Header title='현재 순위' hide={scrolled} disableQR></Header>
 
@@ -80,14 +87,16 @@ const RankPage = () => {
 							mb: "30px",
 						}}
 						placeholder='이름을 입력해주세요.'
+						value={Keyword}
+						onChange={(e) => SetKeyword(e.target.value)}
 					></InputBase>
 
 					<Slide in={!Loading} direction='up' timeout={400}>
 						<Box>
-							{Rank.map((item, index) => (
-								<RankItem rank={index + 1} item={item} key={index}></RankItem>
+							{shown.map((item, index) => (
+								<RankItem rank={item.rank || index + 1} item={item} key={index}></RankItem>
 							))}
-							{Rank.length === 0 ? (
+							{shown.length === 0 ? (
 								<Typography
 									fontSize={"20px"}
 									textAlign={"center"}

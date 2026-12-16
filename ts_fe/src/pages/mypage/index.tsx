@@ -24,6 +24,9 @@ const MyPage = () => {
 		history: {
 			name: string;
 			score: number;
+			qr?: number;
+			view?: number;
+			problem?: number;
 		}[];
 	}
 
@@ -37,14 +40,15 @@ const MyPage = () => {
 		history: [],
 	});
 	useEffect(() => {
-		getUser(AuthState.user.uid).then((res) => {
-			console.log(res.data);
-			if (!res.data.history) {
-				SetMyInfo({ ...res.data, history: [] });
-			} else {
-				SetMyInfo(res.data);
-			}
-		});
+		const load = () =>
+			getUser(AuthState.user.uid)
+				.then((res) => {
+					SetMyInfo({ ...res.data, history: res.data?.history ?? [] });
+				})
+				.catch(() => {});
+		load();
+		const t = setInterval(load, 10000);
+		return () => clearInterval(t);
 	}, []);
 
 	return (
@@ -79,7 +83,7 @@ const MyPage = () => {
 					<RightTitle color={"rgb(255, 165, 81)"}>
 						<Stack alignItems={"end"}>
 							<Typography variant='h5' fontWeight={800}>
-								{MyInfo.now_rank}등
+								{MyInfo.now_rank > 0 ? `${MyInfo.now_rank}등` : "아직 없음"}
 							</Typography>
 							<Button
 								onClick={() => {
@@ -98,7 +102,12 @@ const MyPage = () => {
 					{MyInfo.history.map((item, index) => {
 						return (
 							<VerticalBoxLayout key={index}>
-								<LeftTitle>{item.name}</LeftTitle>
+								<LeftTitle>
+									{item.name}
+									<Typography component='span' display='block' fontSize={"13px"} color={"rgb(150, 150, 150)"} fontWeight={500}>
+										QR {item.qr ?? 0} · 소개 {item.view ?? 0} · 문제 {item.problem ?? 0}
+									</Typography>
+								</LeftTitle>
 								<RightTitle color='rgb(39, 196, 89)'>
 									+{item.score}점
 								</RightTitle>

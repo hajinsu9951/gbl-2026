@@ -77,3 +77,13 @@ next-env.d.ts
 
 # uploaded files
 go_api/upload/
+
+# 2026: 비밀 설정·실행 파일·기록(저장소에 올리지 않음)
+.env
+go_api/.env
+go_api/gbl-api
+go_api/logs/
+go_api/booth_passwords.txt
+*.db-wal
+*.db-shm
+serviceAccountKey.json

@@ -9,7 +9,7 @@ import CustomizedSteppers from "@/components/stepper";
 import { CustomFileInput, CustomInput, CustomSelect } from "../makebooth";
 import { useSelector } from "react-redux";
 import { RootState } from "@/store";
-import { makeProblems } from "@/lib/admin";
+import { getProblemsForEdit, makeProblems } from "@/lib/admin";
 import { fileUpload } from "@/lib/upload";
 import LoadingPage from "@/components/loading";
 import withAdminAuth from "@/utils/withAdminAuth";
@@ -55,6 +55,7 @@ function ProblemPage() {
 	const [SwiperInstance, setSwiperInstance] = useState<any>(null);
 	const [PageNum, SetPageNum] = useState(0);
 	const AdminAuthState = useSelector((state: RootState) => state.adminauth);
+	const siteTitle = useSelector((state: RootState) => state.siteinfo.siteTitle);
 	const [loading, Setloading] = useState({
 		is_loading: false,
 		msg: "",
@@ -62,7 +63,8 @@ function ProblemPage() {
 
 	useEffect(() => {
 		if (PageNum === -1) {
-			router.push(`/booth/${pid}`);
+			router.push("/admin/dashboard");
+			return;
 		}
 		if (SwiperInstance !== null) {
 			SwiperInstance.slideTo(PageNum);
@@ -94,6 +96,33 @@ function ProblemPage() {
 		new Blob(),
 	]);
 
+	// 지금 저장된 문제를 불러와 채워 둔다(정답 포함, 부스 비밀번호로 확인)
+	useEffect(() => {
+		if (!AdminAuthState.bid) return;
+		const pw = localStorage.getItem("adminauth") ?? "";
+		getProblemsForEdit(AdminAuthState.bid, pw)
+			.then((res) => {
+				const saved: any[] = res.data?.problems ?? [];
+				if (saved.length === 0) return;
+				SetProblems((prev) =>
+					prev.map((p, i) => {
+						const s = saved[i];
+						if (!s) return { ...p, question: "", answer: "", pdf_url: "" };
+						const isVideo = /\(동영상\)$/.test(s.question || "");
+						return {
+							...p,
+							question: (s.question || "").replace(/\(동영상\)$/, ""),
+							answer: s.answer || "",
+							pdf_url: s.pdf_url || "",
+							score: s.score || p.score,
+							file_type: isVideo ? "동영상" : "PDF",
+						};
+					})
+				);
+			})
+			.catch(() => {});
+	}, [AdminAuthState.bid]);
+
 	const EditProblems = (idx: number, data: typeof problemData) => {
 		console.log(data);
 		let temp = [...Problems];
@@ -116,7 +145,7 @@ function ProblemPage() {
 					formData.append("file", item);
 					await fileUpload(formData, (progress: number) => {
 						Setloading({
-							...loading,
+							is_loading: true,
 							msg: `${index + 1}번째 파일 업로드중입니다.(${progress}%)`,
 						});
 					}).then((res) => {
@@ -138,13 +167,16 @@ function ProblemPage() {
 				is_loading: true,
 				msg: "파일 업로드 대기중",
 			});
-			onFileUpload().then((temp_prblems) => {
-				makeProblems(AdminAuthState.bid, temp_prblems).then((res) => {
-					alert("문제를 저장했습니다");
+			onFileUpload()
+				.then((temp_prblems) => makeProblems(AdminAuthState.bid, temp_prblems))
+				.then((res) => {
+					alert(`문제 ${res.data?.saved ?? ""}개를 저장했습니다. (질문이 빈 문제는 빼고 저장)`);
 					router.push("/admin/dashboard");
+				})
+				.catch((err) => {
+					Setloading({ is_loading: false, msg: "" });
+					alert("저장하지 못했습니다. " + (err?.response?.data?.error || err?.message || ""));
 				});
-			});
-			console.log(Problems);
 		}
 	};
 
@@ -183,7 +215,7 @@ function ProblemPage() {
 								transition: "0.3s",
 							}}
 						>
-							GBL2025 문제 수정
+							{siteTitle} 문제 수정
 						</Typography>
 						<Typography
 							fontSize={"30px"}

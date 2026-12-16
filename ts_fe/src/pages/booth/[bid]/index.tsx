@@ -90,6 +90,8 @@ const BoothDetail = () => {
 	const AuthState = useSelector((state: RootState) => state.auth);
 
 	const [ButtonShown, SetButtonShown] = useState(false);
+	// 이 부스에서 한 일: participate(운영자 QR 확인) · viewed(소개 화면 점수) · solved(문제 풂) · has_problems
+	const [Check, SetCheck] = useState<any>({});
 	const [SnackbarInfo, SetSnackbarInfo] = useState({
 		open: false,
 		text: '',
@@ -111,6 +113,7 @@ const BoothDetail = () => {
 			getBooth(bid as string).then((booth_res) => {
 				SetBoothInfo(booth_res.data);
 				getCheck(AuthState.user.uid, bid as string).then((check_res) => {
+					SetCheck(check_res.data);
 					if (check_res.data.participate) {
 						SetinAdded(1);
 					} else {
@@ -142,9 +145,16 @@ const BoothDetail = () => {
 		}
 	}, [bid, AuthState]);
 
+	// 운영자가 QR을 찍으면 곧바로 '문제 풀기'가 열리도록 5초마다 다시 확인한다
 	useEffect(() => {
-		console.log(inParticipate, inAdded);
-	}, [inParticipate, inAdded]);
+		if (!bid || !AuthState.user?.uid) return;
+		const t = setInterval(() => {
+			getCheck(AuthState.user.uid, bid as string)
+				.then((r) => SetCheck(r.data))
+				.catch(() => {});
+		}, 5000);
+		return () => clearInterval(t);
+	}, [bid, AuthState.user?.uid]);
 
 	useEffect(() => {
 		setTimeout(() => {
@@ -154,19 +164,22 @@ const BoothDetail = () => {
 
 	useEffect(() => {
 		if (!bid || !AuthState.user?.uid) return;
+		// 부스 소개 화면을 20초 동안 보면 10점(부스마다 한 번). 이미 받았으면 조용히 넘어간다.
 		let timer = setTimeout(() => {
-			addBoothScore(AuthState.user.uid, 10)
-				.then(() => {
+			addBoothScore(AuthState.user.uid, bid as string, "view")
+				.then((res) => {
+					SetCheck((c: any) => ({ ...c, viewed: true }));
 					SetSnackbarInfo({
 						open: true,
-						text: '점수가 10점 추가되었습니다.',
+						text: `부스 소개를 보셨습니다. +${res.data?.score ?? 10}점`,
 						severity: 'success',
 					});
 				})
 				.catch((err) => {
+					if (err?.response?.status === 409) return;
 					SetSnackbarInfo({
 						open: true,
-						text: err?.response?.data?.error || '이미 점수가 추가되었었습니다.',
+						text: err?.response?.data?.error || '점수를 기록하지 못했습니다.',
 						severity: 'warning',
 					});
 				});
@@ -287,7 +300,7 @@ const BoothDetail = () => {
 							alignItems: 'center',
 						}}
 					>
-						<img
+						{BoothInfo.poster_url ? <img
 							src={`/getfile/${BoothInfo.poster_url}`}
 							alt='프로젝트 포스터'
 							style={{
@@ -297,7 +310,7 @@ const BoothDetail = () => {
 								objectFit: 'contain',
 								background: '#f0f0f0',
 							}}
-						/>
+						/> : <Typography color='rgb(150,150,150)' p='30px'>포스터가 없습니다.</Typography>}
 					</Box>
 
 
@@ -361,9 +374,29 @@ const BoothDetail = () => {
 						>
 							부스목록
 						</Button>
-						{inAdded !== 2 && inParticipate !== 2 && ButtonShown ? (
-							// 문제풀기 버튼 삭제됨
-							null
+						{ButtonShown && Check.has_problems ? (
+							<Button
+								fullWidth
+								variant='contained'
+								disableElevation
+								disableRipple
+								disabled={!Check.participate || Check.solved}
+								sx={{
+									borderRadius: "10px",
+									fontSize: "16px",
+									fontWeight: "900",
+									color: "white",
+								}}
+								onClick={() => {
+									router.push(`/problem/${bid}`);
+								}}
+							>
+								{Check.solved
+									? "문제 풀이 완료"
+									: Check.participate
+									? "문제 풀기"
+									: "QR 확인 뒤 풀 수 있음"}
+							</Button>
 						) : null}
 					
 					</Stack>

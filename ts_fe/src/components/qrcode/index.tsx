@@ -140,7 +140,7 @@ export default function QRCodePage({
 							}}
 							src={AuthState.user.photoURL}
 						>
-							{AuthState.user.displayName[0]}
+							{(AuthState.user.displayName || "?")[0]}
 						</Avartar>
 						<Typography
 							variant='h6'

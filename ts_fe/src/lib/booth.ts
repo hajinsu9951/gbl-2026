@@ -55,10 +55,18 @@ export const changeComplexity = (bid: string, complexity: number) => {
 	return res;
 };
 
-export const addScore = (uid: string, score: number) => {
-	const res = axios.post("/api/user/addscore", {
+// 점수 지급. 점수 크기는 서버가 정한다(qr: 운영자 QR 확인 100점, view: 소개 화면 20초 10점). 부스마다 한 번만.
+export const addScore = (uid: string, bid: string, type: "qr" | "view") => {
+	const res = axios.post("/api/booth/addscore", {
 		uid: uid,
-		score: score
+		bid: bid,
+		type: type,
 	});
+	return res;
+};
+
+// 가입한 참여자 목록(운영자가 카메라 없이 이름으로 추가할 때)
+export const getUsers = () => {
+	const res = axios.get("/api/users");
 	return res;
 };

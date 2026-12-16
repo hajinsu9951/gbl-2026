@@ -50,13 +50,23 @@ const AdminLoaginPage = () => {
 							is_created: res.data.is_created,
 						})
 					);
+					goDashboard();
 				})
 				.catch((err) => {
 					console.log(err);
-					localStorage.clear();
+					localStorage.removeItem("adminauth");
+					Setloading({ is_loading: false, msg: "" });
 				});
 		}
 	}, []);
+
+	// /admin 주소에서 로그인했을 때만 운영 화면으로 옮긴다(다른 운영 화면 안에서 뜬 경우는 그 화면이 바로 열림)
+	const goDashboard = () => {
+		if (router.pathname === "/admin") {
+			router.push("/admin/dashboard");
+		}
+		Setloading({ is_loading: false, msg: "" });
+	};
 
   const projectName = useSelector((state: RootState) => state.siteinfo.projectName);
   const year = useSelector((state: RootState) => state.siteinfo.year);
@@ -223,20 +233,23 @@ const AdminLoaginPage = () => {
 												is_created: res.data.is_created,
 											})
 										);
+										goDashboard();
 									})
 									.catch((err) => {
 										console.log(err);
-										if (err.response.data.message === "Booth not found") {
-											SetSnackbarInfo({
-												...SnackbarInfo,
-												open: true,
-												text: "부스를 찾을 수 없습니다.",
-											});
-											Setloading({
-												...loading,
-												is_loading: false,
-											});
-										}
+										const notFound = err?.response?.data?.message === "Booth not found";
+										SetSnackbarInfo({
+											...SnackbarInfo,
+											open: true,
+											text: notFound
+												? "비밀번호에 맞는 부스가 없습니다."
+												: "서버에 연결하지 못했습니다. 잠시 뒤 다시 해 주세요.",
+											severity: "warning",
+										});
+										Setloading({
+											...loading,
+											is_loading: false,
+										});
 									});
 							}}
 						>

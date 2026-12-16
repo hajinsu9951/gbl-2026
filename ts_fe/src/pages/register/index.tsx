@@ -7,6 +7,7 @@ import {
 	InputLabel,
 	Select,
 	MenuItem,
+	InputBase,
 } from "@mui/material";
 import Background from "@/components/background";
 import Stack from "@mui/material/Stack";
@@ -66,20 +67,30 @@ const RegisterPage = () => {
 const [formData, setFormData] = useState("Maker");
 	const [loading, setloading] = useState(false);
 	const AuthState = useSelector((state: RootState) => state.auth);
+	const siteTitle = useSelector((state: RootState) => state.siteinfo.siteTitle);
+	const [Name, SetName] = useState<string>(AuthState.user?.displayName || "");
 	const dispatch = useDispatch();
 	const onSubmit = () => {
+		if (!Name.trim()) {
+			alert("순위표에 나올 이름을 입력해 주세요.");
+			return;
+		}
 		setloading(true);
-		dispatch(change_type(formData));
 
 		axios
 			.post("/api/auth/register", {
-				name: AuthState.user.displayName,
+				name: Name.trim(),
 				uid: AuthState.user.uid,
 				profile_image: AuthState.user.photoURL,
 				type: formData,
 			})
 			.then(() => {
+				// 서버에 저장된 뒤에만 입장 처리
 				dispatch(change_type(formData));
+			})
+			.catch(() => {
+				setloading(false);
+				alert("등록하지 못했습니다. 잠시 뒤 다시 해 주세요.");
 			});
 	};
 
@@ -97,7 +108,7 @@ const [formData, setFormData] = useState("Maker");
 					fontWeight={900}
 					color={"rgb(230, 230, 230)"}
 				>
-					GBL2025
+					{siteTitle}
 				</Typography>
 				<Typography fontWeight={900} variant='h4' mt={"70px"} ml={"25px"}>
 					분야를 선택해주세요.
@@ -114,6 +125,12 @@ const [formData, setFormData] = useState("Maker");
 					부스의 정렬 순서가 바뀝니다.
 				</Typography>
 				<Stack mt={"40px"} px={"20px"} mb={"100px"} gap={"20px"}>
+					<InputBase
+						value={Name}
+						onChange={(e) => SetName(e.target.value)}
+						placeholder='순위표에 나올 이름'
+						sx={{ bgcolor: "rgb(240, 240, 240)", borderRadius: "10px", p: "14px 16px" }}
+					/>
 					<CustomSelect
 						name='boothField'
 						label='부스 분야'

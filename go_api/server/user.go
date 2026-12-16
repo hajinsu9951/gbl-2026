@@ -1,11 +1,15 @@
 package server
 
 import (
+	"log"
+	"sort"
+	"strings"
+	"time"
+
 	"gbl-api/controllers/booth"
 	"gbl-api/controllers/score"
 	"gbl-api/controllers/user"
-	"log"
-	"time"
+	"gbl-api/data"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -26,6 +30,7 @@ func authLogin(c *gin.Context) {
 		c.JSON(200, gin.H{
 			"message": "Login success",
 			"type":    u.Type,
+			"name":    u.Name,
 		})
 	} else {
 		c.JSON(404, gin.H{
@@ -37,11 +42,14 @@ func authLogin(c *gin.Context) {
 func authRegister(c *gin.Context) {
 	var u user.User
 	err := c.BindJSON(&u)
-	if err != nil {
+	if err != nil || strings.TrimSpace(u.UID) == "" {
 		c.JSON(400, gin.H{
 			"message": "Invalid request",
 		})
 		return
+	}
+	if strings.TrimSpace(u.Name) == "" {
+		u.Name = "이름 없음"
 	}
 
 	err = user.RegisterUser(u)
@@ -59,13 +67,20 @@ func authRegister(c *gin.Context) {
 }
 
 type historyType struct {
-	Name  string `json:"name"`
-	Score int    `json:"score"`
+	Name    string `json:"name"`
+	Score   int    `json:"score"`
+	QR      int    `json:"qr"`
+	View    int    `json:"view"`
+	Problem int    `json:"problem"`
 }
 
+// userInfo: 내 총점·등수·부스별 점수(참여한 순서대로)
 func userInfo(c *gin.Context) {
 	uid := c.Param("uid")
-	totalScore, err := score.GetTotalScore(uid)
+	totalScore, _ := score.GetTotalScore(uid)
+	rank, _ := score.GetRank(uid)
+
+	rows, err := score.GetUserRows(uid)
 	if err != nil {
 		log.Println(err)
 		c.JSON(500, gin.H{
@@ -74,41 +89,29 @@ func userInfo(c *gin.Context) {
 		return
 	}
 
-	rank, err := score.GetRank(uid)
-	if err != nil {
-		log.Println(err)
-		c.JSON(500, gin.H{
-			"message": "Internal server error",
-		})
-		return
-	}
-
-	boothScores, err := score.GetUserScores(uid)
-	if err != nil {
-		log.Println(err)
-		c.JSON(500, gin.H{
-			"message": "Internal server error",
-		})
-		return
-	}
-
-	var history []historyType
-	// db 변수 제거 (사용하지 않음)
-
-	for k, v := range boothScores {
-	b, err := booth.GetBooth(k)
-		if err != nil {
-			log.Println(err)
-			c.JSON(500, gin.H{
-				"message": "Internal server error",
-			})
-			return
+	history := []historyType{}
+	index := map[string]int{}
+	for _, r := range rows {
+		i, ok := index[r.BID]
+		if !ok {
+			name := "(지워진 부스)"
+			if b, err := booth.GetBooth(r.BID); err == nil {
+				name = b.Name
+			}
+			history = append(history, historyType{Name: name})
+			i = len(history) - 1
+			index[r.BID] = i
 		}
-
-		history = append(history, historyType{
-			Name:  b.Name,
-			Score: v,
-		})
+		h := &history[i]
+		h.Score += r.Score
+		switch r.Type {
+		case score.TypeQR:
+			h.QR += r.Score
+		case score.TypeView:
+			h.View += r.Score
+		default:
+			h.Problem += r.Score
+		}
 	}
 
 	c.JSON(200, gin.H{
@@ -119,17 +122,39 @@ func userInfo(c *gin.Context) {
 	})
 }
 
+// userList: 가입한 참여자 목록(운영자가 카메라 없이 이름으로 추가할 때)
+func userList(c *gin.Context) {
+	db := data.GetDatabase()
+	var users []user.User
+	if err := db.Find(&users).Error; err != nil {
+		log.Println(err)
+		c.JSON(500, gin.H{"message": "Internal server error"})
+		return
+	}
+	type item struct {
+		UID  string `json:"uid"`
+		Name string `json:"name"`
+		Type string `json:"type"`
+	}
+	out := make([]item, 0, len(users))
+	for _, u := range users {
+		out = append(out, item{UID: u.UID, Name: u.Name, Type: u.Type})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	c.JSON(200, gin.H{"users": out})
+}
+
 func authBoothAdmin(c *gin.Context) {
 	var boothPw booth.BoothPassword
 	err := c.BindJSON(&boothPw)
-	if err != nil {
+	if err != nil || strings.TrimSpace(boothPw.Password) == "" {
 		c.JSON(400, gin.H{
 			"message": "Invalid request",
 		})
 		return
 	}
 
-	bid, err := booth.GetBoothIdByPassword(boothPw.Password)
+	bid, err := booth.GetBoothIdByPassword(strings.TrimSpace(boothPw.Password))
 	if err != nil {
 		log.Println(err)
 		c.JSON(500, gin.H{
@@ -143,7 +168,6 @@ func authBoothAdmin(c *gin.Context) {
 		return
 	}
 
-	// db 변수 제거 (사용하지 않음)
 	_, err = booth.GetBooth(bid)
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {

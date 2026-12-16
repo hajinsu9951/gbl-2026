@@ -19,11 +19,12 @@ import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/swiper.min.css";
 import CustomizedSteppers from "@/components/stepper";
 import PdfViwer from "@/components/pdfviwer";
-import { changeComplexity, getBooth } from "@/lib/booth";
+import { getBooth } from "@/lib/booth";
 import { getProblem, submitAnswer } from "@/lib/problems";
 import LoadingPage from "@/components/loading";
 import { useSelector } from "react-redux";
 import { RootState } from "@/store";
+import withAuth from "@/utils/withAuth";
 
 const PdfComponent = ({ src, step }: { src: string; step: number }) => {
 	const element_height_ref = useElementHeight();
@@ -245,6 +246,7 @@ function ProblemPage() {
 	const [PageNum, SetPageNum] = useState(0);
 	const AuthState = useSelector((state: RootState) => state.auth);
 	const AdminAuthState = useSelector((state: RootState) => state.adminauth);
+	const siteTitle = useSelector((state: RootState) => state.siteinfo.siteTitle);
 	const [BoothInfo, SetBoothInfo] = useState({
 		name: "",
 	});
@@ -329,7 +331,7 @@ function ProblemPage() {
 								transition: "0.3s",
 							}}
 						>
-							GBL2025 문제페이지
+							{siteTitle} 문제페이지
 						</Typography>
 						<Typography
 							fontSize={"30px"}
@@ -410,13 +412,27 @@ function ProblemPage() {
 									bid as string,
 									AuthState.user.uid,
 									AnswerList
-								).then((res) => {
-									changeComplexity(bid as string, 0).then(() => {
-										console.log(res);
-										alert("채점이 완료되었습니다.");
-										router.push("/booth");
+								)
+									.then((res) => {
+										const got = res.data?.total_score ?? 0;
+										const max = res.data?.max_score ?? 0;
+										const right = (res.data?.scores ?? []).filter((s: number) => s > 0).length;
+										// 부스 상태는 서버가 정한다(같은 조 학생이 모두 제출하면 '체험 가능')
+										alert(
+											`채점이 끝났습니다.\n맞힌 문제 ${right}개 · ${got}점 / ${max}점`
+										);
+										router.push(`/booth/${bid}`);
+									})
+									.catch((err) => {
+										Setloading({ is_loading: false, msg: "" });
+										alert(
+											err?.response?.data?.error ||
+												"제출하지 못했습니다. 잠시 뒤 다시 해 주세요."
+										);
+										if (err?.response?.status === 409) {
+											router.push(`/booth/${bid}`);
+										}
 									});
-								});
 							}
 						} else {
 							SetPageNum(PageNum + 1);
@@ -428,4 +444,12 @@ function ProblemPage() {
 	);
 }
 
-export default ProblemPage;
+// 부스 운영자는 로그인 없이 '문제 보기'로 들어오고, 참여자는 로그인해야 풀 수 있다
+const AuthedProblemPage = withAuth(ProblemPage);
+const ProblemGate = () => {
+	const AdminAuthState = useSelector((state: RootState) => state.adminauth);
+	if (AdminAuthState.is_logined) return <ProblemPage />;
+	return <AuthedProblemPage />;
+};
+
+export default ProblemGate;

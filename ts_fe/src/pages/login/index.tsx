@@ -1,7 +1,9 @@
 import LoginLayout from "@/layouts/login-layout";
 import Background from "@/components/background";
 import GoogleLoginButton from "@/components/loginbutton";
-import { Typography, Box, Button } from "@mui/material";
+import { Typography, Box, Button, InputBase } from "@mui/material";
+
+const DEMO_LOGIN = process.env.NEXT_PUBLIC_DEMO_LOGIN === "1";
 import { useEffect, useState } from "react";
 import VpnKeyIcon from "@mui/icons-material/VpnKey";
 import { useRouter } from "next/router";
@@ -29,6 +31,28 @@ const LoginPage = () => {
 	});
 
 	const { user, error, isLoading, signInWithGoogle } = useGoogleSignIn();
+
+	// 체험용 입장: 이름만으로 이 기기 전용 계정을 만든다(.env.local 에 NEXT_PUBLIC_DEMO_LOGIN=1 일 때만)
+	const [DemoName, SetDemoName] = useState("");
+	const demoEnter = () => {
+		const name = DemoName.trim();
+		if (!name) {
+			SetSnackbarInfo({ ...SnackbarInfo, open: true, text: "이름을 입력해 주세요.", severity: "warning" });
+			return;
+		}
+		const saved = localStorage.getItem("demo-uid");
+		const uid = saved || "demo-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+		localStorage.setItem("demo-uid", uid);
+		const userinfo: any = { uid, email: "", displayName: name, photoURL: "", registered: false };
+		localStorage.setItem("auth", JSON.stringify(userinfo));
+		axios
+			.post("/api/auth/login", { uid })
+			.then(() => {
+				userinfo.registered = true;
+			})
+			.catch(() => {})
+			.finally(() => dispatch(login(userinfo)));
+	};
 
 	useEffect(() => {
 		setanimation(true);
@@ -77,7 +101,7 @@ const LoginPage = () => {
 						disableTouchRipple
 						disableFocusRipple
 						onClick={() => {
-							router.push("/admin/dashboard");
+							router.push("/admin");
 						}}
 					>
 						관리자 페이지 바로가기
@@ -114,7 +138,14 @@ const LoginPage = () => {
 												dispatch(login(SerializeUser(userinfo)));
 											})
 											.catch((err) => {
-												if (err.response.data.message === "User not found") {
+												if (err?.response?.data?.message !== "User not found") {
+													SetSnackbarInfo({
+														...SnackbarInfo,
+														open: true,
+														text: "서버에 연결하지 못했습니다. 잠시 뒤 다시 해 주세요.",
+														severity: "error",
+													});
+												} else {
 													SetSnackbarInfo({
 														...SnackbarInfo,
 														open: true,
@@ -137,6 +168,34 @@ const LoginPage = () => {
 									});
 							}}
 						></GoogleLoginButton>
+						{DEMO_LOGIN ? (
+							<Stack mt={"16px"} gap={"8px"}>
+								<Typography color={"rgb(150, 150, 150)"} variant='subtitle2'>
+									구글 계정이 없으면 이름으로 입장하세요.
+								</Typography>
+								<Stack direction={"row"} gap={"8px"}>
+									<InputBase
+										value={DemoName}
+										onChange={(e) => SetDemoName(e.target.value)}
+										placeholder='이름(별명)'
+										sx={{
+											flex: 1,
+											bgcolor: "rgb(240, 240, 240)",
+											borderRadius: "10px",
+											p: "8px 14px",
+										}}
+									/>
+									<Button
+										variant='contained'
+										disableElevation
+										sx={{ color: "white", borderRadius: "10px" }}
+										onClick={demoEnter}
+									>
+										입장
+									</Button>
+								</Stack>
+							</Stack>
+						) : null}
 					</Stack>
 				</Slide>
 			</LoginLayout>
