@@ -87,3 +87,6 @@ go_api/booth_passwords.txt
 *.db-wal
 *.db-shm
 serviceAccountKey.json
+# 비밀번호가 든 설정 파일은 올리지 않음 (.env.example을 복사해 .env로 만들어 씀)
+.env
+**/.env
